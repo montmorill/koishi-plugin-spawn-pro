@@ -1,4 +1,4 @@
-import type { Context } from 'koishi'
+import type { Context, Session } from 'koishi'
 import type { Buffer } from 'node:buffer'
 import type { ChildProcess } from 'node:child_process'
 import { exec } from 'node:child_process'
@@ -36,13 +36,23 @@ export interface State extends Config {
   timeUsed?: number
 }
 
+export interface SpawnRecord {
+  child: ChildProcess
+  command: string
+  cwd: string
+  shell?: string
+  startedAt: number
+  session: Session
+}
+
 export const name = 'spawn-pro'
 
 export function apply(ctx: Context, config: Config) {
   ctx.i18n.define('en-US', enUS)
   ctx.i18n.define('zh-CN', zhCN)
 
-  const spawns = new Map<string, ChildProcess>()
+  // 同一会话的 spawn 记录，按启动顺序排列；-k 终止最新一个。
+  const spawns = new Map<string, SpawnRecord[]>()
 
   const command = ctx.command('exec [command:rawtext]', { authority: 4 })
     .option('encoding', '--encoding <encoding>')
@@ -50,31 +60,45 @@ export function apply(ctx: Context, config: Config) {
     .option('verbose', '-v')
     .option('stdout', '-1')
     .option('stderr', '-2')
-    .option('kill', '-k')
+    .option('kill', '-k [pid:natural]')
 
   command.action(async ({ session, options = {} }, command) => {
     if (!session)
       return
 
-    if (options.kill) {
-      const text = command?.trim()
-      if (text) {
-        const pid = Number(text)
-        if (!Number.isInteger(pid) || pid <= 0)
-          return session.text('.invalid-pid', { pid: text })
+    if (options.kill != null) {
+      const pid = options.kill > 0 ? options.kill : undefined
+      const records = spawns.get(session.cid)
+      const record = pid
+        ? records?.find(record => record.child.pid === pid)
+        : records?.[records.length - 1]
+      const target = pid ?? record?.child.pid
+
+      let message: string
+      if (!target) {
+        message = session.text('.no-process')
+      }
+      else {
         try {
-          process.kill(pid)
+          if (pid)
+            process.kill(pid)
+          else
+            record!.child.kill()
+          message = session.text('.killed', record ?? { child: { pid: target } })
+          if (records && record) {
+            // 立即移除记录：子进程可能还有后代占着 stdio，close 事件会延迟
+            records.splice(records.indexOf(record), 1)
+            if (!records.length) spawns.delete(session.cid)
+          }
         }
         catch {
-          return session.text('.kill-failed', { pid })
+          message = session.text('.kill-failed', record ?? { child: { pid: target } })
         }
-        return session.text('.killed', { pid })
       }
-      const child = spawns.get(session.cid)
-      if (!child)
-        return session.text('.no-process')
-      child.kill()
-      return session.text('.killed', { pid: child.pid })
+
+      if (!command)
+        return message
+      await session.send(message)
     }
 
     if (!command)
@@ -106,7 +130,14 @@ export function apply(ctx: Context, config: Config) {
       shell: state.shell,
       encoding: 'buffer',
     })
-    spawns.set(session.cid, child)
+    spawns.set(session.cid, [...spawns.get(session.cid) ?? [], {
+      child,
+      command,
+      cwd: state.cwd,
+      shell: state.shell,
+      startedAt: start,
+      session,
+    }])
 
     const onData = (fd: 'stdout' | 'stderr') => (buffer: Buffer) => {
       let content = iconv.decode(buffer, state.encoding)
@@ -120,8 +151,12 @@ export function apply(ctx: Context, config: Config) {
     options.stderr && child.stderr?.on('data', onData('stderr'))
     await new Promise((resolve) => {
       child.on('close', (code, signal) => {
-        if (spawns.get(session.cid) === child)
-          spawns.delete(session.cid)
+        const records = spawns.get(session.cid)
+        if (records) {
+          const index = records.findIndex(record => record.child === child)
+          if (index >= 0) records.splice(index, 1)
+          if (!records.length) spawns.delete(session.cid)
+        }
         state.code = code
         state.signal = signal
         state.timeUsed = Date.now() - start
