@@ -1,7 +1,9 @@
 import type { Context } from 'koishi'
 import type { Buffer } from 'node:buffer'
+import type { ChildProcess } from 'node:child_process'
 import { exec } from 'node:child_process'
 import path from 'node:path'
+import process from 'node:process'
 import { stripVTControlCharacters } from 'node:util'
 import iconv from 'iconv-lite'
 import { h, Schema, Time } from 'koishi'
@@ -40,16 +42,43 @@ export function apply(ctx: Context, config: Config) {
   ctx.i18n.define('en-US', enUS)
   ctx.i18n.define('zh-CN', zhCN)
 
-  const command = ctx.command('exec <command:rawtext>', { authority: 4 })
+  const spawns = new Map<string, ChildProcess>()
+
+  const command = ctx.command('exec [command:rawtext]', { authority: 4 })
     .option('encoding', '--encoding <encoding>')
     .option('stream', '-s')
     .option('verbose', '-v')
     .option('stdout', '-1')
     .option('stderr', '-2')
+    .option('kill', '-k')
 
   command.action(async ({ session, options = {} }, command) => {
     if (!session)
       return
+
+    if (options.kill) {
+      const text = command?.trim()
+      if (text) {
+        const pid = Number(text)
+        if (!Number.isInteger(pid) || pid <= 0)
+          return session.text('.invalid-pid', { pid: text })
+        try {
+          process.kill(pid)
+        }
+        catch {
+          return session.text('.kill-failed', { pid })
+        }
+        return session.text('.killed', { pid })
+      }
+      const child = spawns.get(session.cid)
+      if (!child)
+        return session.text('.no-process')
+      child.kill()
+      return session.text('.killed', { pid: child.pid })
+    }
+
+    if (!command)
+      return session.text('.expect-input')
 
     if (!('stdout' in options) && !('stderr' in options))
       options.stdout = options.stderr = true
@@ -77,6 +106,7 @@ export function apply(ctx: Context, config: Config) {
       shell: state.shell,
       encoding: 'buffer',
     })
+    spawns.set(session.cid, child)
 
     const onData = (fd: 'stdout' | 'stderr') => (buffer: Buffer) => {
       let content = iconv.decode(buffer, state.encoding)
@@ -90,6 +120,8 @@ export function apply(ctx: Context, config: Config) {
     options.stderr && child.stderr?.on('data', onData('stderr'))
     await new Promise((resolve) => {
       child.on('close', (code, signal) => {
+        if (spawns.get(session.cid) === child)
+          spawns.delete(session.cid)
         state.code = code
         state.signal = signal
         state.timeUsed = Date.now() - start

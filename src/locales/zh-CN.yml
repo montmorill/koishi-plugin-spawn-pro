@@ -4,8 +4,13 @@ commands:
     options:
       stream: 启用流式输出
       encoding: 指定编码方式
+      kill: 终止进程
     messages:
       expect-input: 请输入要运行的命令。
+      invalid-pid: 无效的进程号：{pid}
+      no-process: 当前会话没有正在运行的进程。
+      killed: 已终止进程 {pid}。
+      kill-failed: 终止进程 {pid} 失败。
       started: |-
         开始执行 {command}：
       chunk: "{content}"

@@ -4,8 +4,13 @@ commands:
     options:
       stream: Enable stream output
       encoding: Specify the encoding method
+      kill: Kill a process
     messages:
       expect-input: Please enter the command to run.
+      invalid-pid: 'Invalid process id: {pid}'
+      no-process: No running process in this session.
+      killed: Killed process {pid}.
+      kill-failed: Failed to kill process {pid}.
       started: |-
         Start executing {command}:
       chunk: "{content}"
