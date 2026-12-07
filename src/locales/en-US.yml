@@ -7,8 +7,8 @@ commands:
     messages:
       expect-input: Please enter the command to run.
       started: |-
-        Start executing {command}
+        Start executing {command}:
       chunk: "{content}"
       finished: |-
-        {#if !stream}{output}{/if}
-        {#if verbose}Process exited after {timeUsed} seconds with return value {code}{/if}
+        {#if !stream}{output}{/if}{#if !output.trim()}(no output){/if}
+        {#if verbose}Process exited after {timeUsed} seconds with return value {code}.{/if}

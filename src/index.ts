@@ -62,7 +62,7 @@ export function apply(ctx: Context, config: Config) {
 
     let elements = session.i18n('.started', state)
     if (state.stream)
-      elements = [h('stream', ...elements, h('br'))]
+      elements = [h('stream', ...elements, h('br'), h('br'))]
     state.verbose && await session.send(elements)
 
     let lastPromise = Promise.resolve([] as string[])
