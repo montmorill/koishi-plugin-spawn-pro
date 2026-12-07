@@ -16,3 +16,10 @@ commands:
       finished: |-
         {#if !stream}{output}{/if}{#if !output.trim()}（无输出）{/if}
         {#if verbose}执行结束，耗时 {timeUsed/1000} 秒，返回值 {code}。{/if}
+    list:
+      description: 列出正在运行的命令
+      messages:
+        empty: 当前会话没有正在运行的进程。
+        header: 正在运行的命令：
+        item: '{index}. PID {pid}：{command}（已运行 {elapsed} 秒）'
+        footer: 共 {length} 个进程。

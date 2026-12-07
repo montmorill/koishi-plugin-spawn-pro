@@ -167,4 +167,22 @@ export function apply(ctx: Context, config: Config) {
       })
     })
   })
+
+  ctx.command('exec.list', { authority: 4 }).action(({ session }) => {
+    if (!session)
+      return
+    const records = spawns.get(session.cid)
+    if (!records?.length)
+      return session.text('.empty')
+    return [
+      session.text('.header', records),
+      ...records.map((record, index) => session.text('.item', {
+        index: index + 1,
+        pid: record.child.pid,
+        command: record.command,
+        elapsed: ((Date.now() - record.startedAt) / 1000).toFixed(1),
+      })),
+      session.text('.footer', records),
+    ].join('\n')
+  })
 }
