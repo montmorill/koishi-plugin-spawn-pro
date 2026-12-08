@@ -1,3 +1,11 @@
+_config:
+  cwd: Working directory.
+  shell: Shell program used to run commands.
+  encoding: Encoding of the output.
+  timeout: Maximum run time.
+  stream: Use streaming output.
+  verbose: Output detailed information.
+
 commands:
   exec:
     description: Execute command

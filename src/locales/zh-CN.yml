@@ -1,3 +1,11 @@
+_config:
+  cwd: 工作路径。
+  shell: 运行命令的程序。
+  encoding: 输出内容编码。
+  timeout: 最长运行时间。
+  stream: 使用流式输出。
+  verbose: 输出详细信息。
+
 commands:
   exec:
     description: 执行命令

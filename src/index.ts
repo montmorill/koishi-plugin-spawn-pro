@@ -20,12 +20,15 @@ export interface Config {
 }
 
 export const Config: Schema<Config> = Schema.object({
-  cwd: Schema.string().description('工作路径。').default(''),
-  shell: Schema.string().description('运行命令的程序。'),
-  encoding: Schema.string().description('输出内容编码。').default('utf8'),
-  timeout: Schema.number().description('最长运行时间。').default(Time.minute),
-  stream: Schema.boolean().description('使用流式输出。').default(false),
-  verbose: Schema.boolean().description('输出详细信息。').default(false),
+  cwd: Schema.string().default(''),
+  shell: Schema.string(),
+  encoding: Schema.string().default('utf8'),
+  timeout: Schema.number().default(Time.minute),
+  stream: Schema.boolean().default(false),
+  verbose: Schema.boolean().default(false),
+}).i18n({
+  'en-US': enUS._config,
+  'zh-CN': zhCN._config,
 })
 
 export interface State extends Config {
@@ -55,7 +58,7 @@ export function apply(ctx: Context, config: Config) {
   const spawns = new Map<string, SpawnRecord[]>()
 
   const command = ctx.command('exec [command:rawtext]', { authority: 4 })
-    .option('encoding', '--encoding <encoding>')
+    .option('encoding', '--encoding <name:string>')
     .option('stream', '-s')
     .option('verbose', '-v')
     .option('stdout', '-1')
