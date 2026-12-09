@@ -12,7 +12,7 @@ commands:
     options:
       stream: Enable stream output
       encoding: Specify the encoding method
-      kill: Kill a process (optionally by pid)
+      kill: Kill a process
     messages:
       expect-input: Please enter the command to run.
       no-process: No running process in this session.
