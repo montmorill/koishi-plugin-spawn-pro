@@ -17,7 +17,7 @@ commands:
       stream.false: Disable stream output
       encoding: Specify the encoding method
       mono: Render output in a monospace font
-      profile: 'Rendering profile (desktop / common / mobile)'
+      profile: Rendering profile (desktop / common / mobile)
       profile.desktop: Standard desktop markup
       profile.common: Markup shared by desktop and mobile
       profile.mobile: Mobile-specific markup
@@ -30,7 +30,7 @@ commands:
       kill-failed: Failed to kill process {child.pid}.
       started: |-
         Start executing {command}:
-      chunk: "{content}"
+      chunk: '{content}'
       finished: |-
         {#if !stream}{output}{/if}{#if !hasOutput}(no output){/if}
         {#if verbose}Process exited after {timeUsed} seconds with return value {code}.{/if}

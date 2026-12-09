@@ -30,7 +30,7 @@ commands:
       kill-failed: 终止进程 {child.pid} 失败。
       started: |-
         开始执行 {command}：
-      chunk: "{content}"
+      chunk: '{content}'
       finished: |-
         {#if !stream}{output}{/if}{#if !hasOutput}（无输出）{/if}
         {#if verbose}执行结束，耗时 {timeUsed/1000} 秒，返回值 {code}。{/if}
