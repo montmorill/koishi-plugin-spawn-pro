@@ -1,30 +1,39 @@
 import type { Context, Session } from 'koishi'
 import type { Buffer } from 'node:buffer'
 import type { ChildProcess } from 'node:child_process'
+import type { Element } from './ansi'
 import { exec } from 'node:child_process'
 import path from 'node:path'
 import process from 'node:process'
-import { stripVTControlCharacters } from 'node:util'
 import iconv from 'iconv-lite'
 import { h, Schema, Time } from 'koishi'
+import { AnsiRenderer, hasVisibleText } from './ansi'
 import enUS from './locales/en-US.yml'
 import zhCN from './locales/zh-CN.yml'
 
 export interface Config {
+  // 执行环境
   cwd: string
   shell?: string
   encoding: string
   timeout: number
+  // 输出
   stream: boolean
+  screen: boolean
+  mono: boolean
   verbose: boolean
 }
 
 export const Config: Schema<Config> = Schema.object({
+  // 执行环境
   cwd: Schema.string().default(''),
   shell: Schema.string(),
   encoding: Schema.string().default('utf8'),
   timeout: Schema.number().default(Time.minute),
-  stream: Schema.boolean().default(false),
+  // 输出
+  stream: Schema.boolean().default(true),
+  screen: Schema.boolean().default(false),
+  mono: Schema.boolean().default(false),
   verbose: Schema.boolean().default(false),
 }).i18n({
   'en-US': enUS._config,
@@ -33,7 +42,8 @@ export const Config: Schema<Config> = Schema.object({
 
 export interface State extends Config {
   command: string
-  output: string
+  output: Element[]
+  hasOutput: boolean
   code?: number | null
   signal?: NodeJS.Signals | null
   timeUsed?: number
@@ -60,7 +70,9 @@ export function apply(ctx: Context, config: Config) {
   const command = ctx.command('exec [command:rawtext]', { authority: 4 })
     .option('encoding', '--encoding <name:string>')
     .option('stream', '-s')
+    .option('screen', '-n')
     .option('verbose', '-v')
+    .option('mono', '-m')
     .option('stdout', '-1')
     .option('stderr', '-2')
     .option('kill', '-k [pid:natural]')
@@ -112,9 +124,13 @@ export function apply(ctx: Context, config: Config) {
 
     const state: State = Object.assign({}, config, options, {
       command,
-      output: '',
+      output: [],
+      hasOutput: false,
       cwd: path.resolve(ctx.baseDir, config.cwd),
     })
+    // 终端模拟需要拿到完整输出，优先于流式输出。
+    const screen = state.screen
+    state.stream = state.stream && !screen
 
     let elements = session.i18n('.started', state)
     if (state.stream)
@@ -142,17 +158,37 @@ export function apply(ctx: Context, config: Config) {
       session,
     }])
 
-    const onData = (fd: 'stdout' | 'stderr') => (buffer: Buffer) => {
-      let content = iconv.decode(buffer, state.encoding)
-      content = stripVTControlCharacters(content)
-      // TODO: support color
-      content = session.text('.chunk', { content, fd })
-      state.output += content
-      state.stream && sendQueued(h('stream', content))
+    const ansi = new AnsiRenderer({ screen, mono: state.mono })
+    const decoders = {
+      stdout: iconv.getDecoder(state.encoding),
+      stderr: iconv.getDecoder(state.encoding),
     }
+    const receive = (fd: 'stdout' | 'stderr', text: string) => {
+      const content = session.i18n('.chunk', { content: ansi.feed(text), fd })
+      if (!content.length)
+        return
+      state.output.push(...content)
+      state.stream && sendQueued(h('stream', ...content))
+    }
+    // 流式帧各自独立渲染，必须按整行发送，否则一行会被拆进两个消息。
+    const buffers = { stdout: '', stderr: '' }
+    const push = (fd: 'stdout' | 'stderr', text: string) => {
+      if (!state.stream) {
+        receive(fd, text)
+        return
+      }
+      buffers[fd] += text
+      const index = buffers[fd].lastIndexOf('\n')
+      if (index < 0)
+        return
+      const complete = buffers[fd].slice(0, index + 1)
+      buffers[fd] = buffers[fd].slice(index + 1)
+      receive(fd, complete)
+    }
+    const onData = (fd: 'stdout' | 'stderr') => (buffer: Buffer) => push(fd, decoders[fd].write(buffer))
     options.stdout && child.stdout?.on('data', onData('stdout'))
     options.stderr && child.stderr?.on('data', onData('stderr'))
-    await new Promise((resolve) => {
+    return new Promise<h.Fragment | undefined>((resolve) => {
       child.on('close', (code, signal) => {
         const records = spawns.get(session.cid)
         if (records) {
@@ -160,13 +196,24 @@ export function apply(ctx: Context, config: Config) {
           if (index >= 0) records.splice(index, 1)
           if (!records.length) spawns.delete(session.cid)
         }
+        for (const fd of ['stdout', 'stderr'] as const) {
+          const rest = (state.stream ? buffers[fd] : '') + (decoders[fd].end() ?? '')
+          if (rest) receive(fd, rest)
+        }
         state.code = code
         state.signal = signal
         state.timeUsed = Date.now() - start
+        // 有光标移动、擦除等序列时，增量输出已经不可靠，用最终屏幕代替。
+        if (ansi.screen && ansi.advanced)
+          state.output = ansi.render()
+        state.hasOutput = hasVisibleText(state.output)
+        // 非流式、非 verbose 时不直接发送，把输出作为指令返回值交给调用方（如 pipe）。
+        if (!state.stream && !state.verbose)
+          return resolve(state.hasOutput ? state.output : '')
         let elements = session.i18n('.finished', state)
         if (state.stream)
           elements = [h('stream', { done: true }, h('br'), ...elements)]
-        sendQueued(elements).then(resolve)
+        sendQueued(elements).then(() => resolve(undefined))
       })
     })
   })

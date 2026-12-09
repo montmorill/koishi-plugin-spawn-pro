@@ -4,6 +4,8 @@ _config:
   encoding: Encoding of the output.
   timeout: Maximum run time.
   stream: Use streaming output.
+  screen: Simulate terminal control sequences such as cursor movement and clearing.
+  mono: Render output in a monospace font.
   verbose: Output detailed information.
 
 commands:
@@ -11,7 +13,10 @@ commands:
     description: Execute command
     options:
       stream: Enable stream output
+      stream.false: Disable stream output
       encoding: Specify the encoding method
+      mono: Render output in a monospace font
+      screen: Simulate terminal control sequences
       kill: Kill a process (optionally by pid)
     messages:
       expect-input: Please enter the command to run.
@@ -22,7 +27,7 @@ commands:
         Start executing {command}:
       chunk: "{content}"
       finished: |-
-        {#if !stream}{output}{/if}{#if !output.trim()}(no output){/if}
+        {#if !stream}{output}{/if}{#if !hasOutput}(no output){/if}
         {#if verbose}Process exited after {timeUsed} seconds with return value {code}.{/if}
     list:
       description: List running commands

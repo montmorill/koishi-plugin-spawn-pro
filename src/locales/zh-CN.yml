@@ -4,6 +4,8 @@ _config:
   encoding: 输出内容编码。
   timeout: 最长运行时间。
   stream: 使用流式输出。
+  screen: 模拟光标移动、清屏等终端控制序列。
+  mono: 以等宽字体输出。
   verbose: 输出详细信息。
 
 commands:
@@ -11,7 +13,10 @@ commands:
     description: 执行命令
     options:
       stream: 启用流式输出
+      stream.false: 关闭流式输出
       encoding: 指定编码方式
+      mono: 使用等宽字体输出
+      screen: 模拟终端控制序列
       kill: 终止进程（可指定 PID）
     messages:
       expect-input: 请输入要运行的命令。
@@ -22,7 +27,7 @@ commands:
         开始执行 {command}：
       chunk: "{content}"
       finished: |-
-        {#if !stream}{output}{/if}{#if !output.trim()}（无输出）{/if}
+        {#if !stream}{output}{/if}{#if !hasOutput}（无输出）{/if}
         {#if verbose}执行结束，耗时 {timeUsed/1000} 秒，返回值 {code}。{/if}
     list:
       description: 列出正在运行的命令
