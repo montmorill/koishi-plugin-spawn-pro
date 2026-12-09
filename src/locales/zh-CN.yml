@@ -6,6 +6,7 @@ _config:
   stream: 使用流式输出。
   screen: 模拟光标移动、清屏等终端控制序列。
   mono: 以等宽字体输出。
+  profile: 渲染配置：desktop（桌面标准写法）、common（两端通用）、mobile（手机专用）。
   verbose: 输出详细信息。
 
 commands:
@@ -16,8 +17,12 @@ commands:
       stream.false: 关闭流式输出
       encoding: 指定编码方式
       mono: 使用等宽字体输出
+      profile: 指定渲染配置（desktop / common / mobile）
+      profile.desktop: 桌面端标准写法
+      profile.common: 两端通用写法
+      profile.mobile: 手机端专用写法
       screen: 模拟终端控制序列
-      kill: 终止进程（可指定 PID）
+      kill: 终止进程
     messages:
       expect-input: 请输入要运行的命令。
       no-process: 当前会话没有正在运行的进程。

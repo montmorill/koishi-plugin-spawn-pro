@@ -7,7 +7,8 @@ import path from 'node:path'
 import process from 'node:process'
 import iconv from 'iconv-lite'
 import { h, Schema, Time } from 'koishi'
-import { AnsiRenderer, hasVisibleText } from './ansi'
+import type { Profile } from './ansi'
+import { AnsiRenderer, PROFILES, hasVisibleText } from './ansi'
 import enUS from './locales/en-US.yml'
 import zhCN from './locales/zh-CN.yml'
 
@@ -21,6 +22,7 @@ export interface Config {
   stream: boolean
   screen: boolean
   mono: boolean
+  profile: Profile
   verbose: boolean
 }
 
@@ -31,8 +33,9 @@ export const Config: Schema<Config> = Schema.object({
   encoding: Schema.string().default('utf8'),
   timeout: Schema.number().default(Time.minute),
   // 输出
-  stream: Schema.boolean().default(true),
+  stream: Schema.boolean().default(false),
   screen: Schema.boolean().default(false),
+  profile: Schema.union(PROFILES.map(mode => Schema.const(mode))).default('desktop'),
   mono: Schema.boolean().default(false),
   verbose: Schema.boolean().default(false),
 }).i18n({
@@ -70,9 +73,15 @@ export function apply(ctx: Context, config: Config) {
   const command = ctx.command('exec [command:rawtext]', { authority: 4 })
     .option('encoding', '--encoding <name:string>')
     .option('stream', '-s')
+    .option('stream', '-S', { value: false })
     .option('screen', '-n')
-    .option('verbose', '-v')
+    .option('screen', '-N', { value: false })
+    .option('profile', '-p <mode:string>', { type: PROFILES })
+    .option('profile', '-D, --desktop', { value: 'desktop' })
+    .option('profile', '-C, --common', { value: 'common' })
+    .option('profile', '-M, --mobile', { value: 'mobile' })
     .option('mono', '-m')
+    .option('verbose', '-v')
     .option('stdout', '-1')
     .option('stderr', '-2')
     .option('kill', '-k [pid:natural]')
@@ -158,7 +167,7 @@ export function apply(ctx: Context, config: Config) {
       session,
     }])
 
-    const ansi = new AnsiRenderer({ screen, mono: state.mono })
+    const ansi = new AnsiRenderer({ screen, mono: state.mono, profile: state.profile })
     const decoders = {
       stdout: iconv.getDecoder(state.encoding),
       stderr: iconv.getDecoder(state.encoding),

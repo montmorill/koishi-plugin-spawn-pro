@@ -15,9 +15,16 @@ interface Run extends Style {
   text: string
 }
 
+/** 渲染配置：desktop 标准写法，common 两端通用，mobile 手机专用。 */
+export const PROFILES = ['desktop', 'common', 'mobile'] as const
+
+export type Profile = typeof PROFILES[number]
+
 export interface AnsiOptions {
   /** 流式输出时只需要增量文本，不必维护屏幕缓冲。 */
   screen?: boolean
+  /** 渲染配置（profile）。 */
+  profile?: Profile
   /** 把所有文本包进 <rich mono>，由适配器用等宽字体渲染。 */
   mono?: boolean
 }
@@ -110,6 +117,7 @@ export function hasVisibleText(fragment: h.Fragment): boolean {
 export class AnsiRenderer {
   readonly screen: boolean
   readonly mono: boolean
+  readonly profile: Profile
   /** 是否出现过非 SGR 的布局类控制序列（光标、擦除等）。 */
   advanced = false
 
@@ -130,6 +138,7 @@ export class AnsiRenderer {
   constructor(options: AnsiOptions = {}) {
     this.screen = options.screen ?? true
     this.mono = options.mono ?? false
+    this.profile = options.profile ?? 'desktop'
   }
 
   feed(source: string): Element[] {
@@ -328,6 +337,7 @@ export class AnsiRenderer {
     if (style.fg) attrs.color = style.fg
     if (style.bg) attrs.bg = style.bg
     if (this.mono) attrs.mono = true
+    attrs.profile = this.profile
     return h('rich', attrs, text)
   }
 

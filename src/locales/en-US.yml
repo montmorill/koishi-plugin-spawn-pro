@@ -6,6 +6,7 @@ _config:
   stream: Use streaming output.
   screen: Simulate terminal control sequences such as cursor movement and clearing.
   mono: Render output in a monospace font.
+  profile: 'Rendering profile: desktop (standard), common, or mobile (phone-specific).'
   verbose: Output detailed information.
 
 commands:
@@ -16,8 +17,12 @@ commands:
       stream.false: Disable stream output
       encoding: Specify the encoding method
       mono: Render output in a monospace font
+      profile: 'Rendering profile (desktop / common / mobile)'
+      profile.desktop: Standard desktop markup
+      profile.common: Markup shared by desktop and mobile
+      profile.mobile: Mobile-specific markup
       screen: Simulate terminal control sequences
-      kill: Kill a process (optionally by pid)
+      kill: Kill a process
     messages:
       expect-input: Please enter the command to run.
       no-process: No running process in this session.
