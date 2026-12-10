@@ -14,7 +14,7 @@ commands:
       mono: Render output in a monospace font
       profile: Rendering profile
       profile.desktop: Standard desktop markup
-      profile.common: Markup shared by desktop and mobile
+      profile.compat: Markup compatible with desktop and mobile
       profile.mobile: Mobile-specific markup
       kill: Kill a process
     messages:

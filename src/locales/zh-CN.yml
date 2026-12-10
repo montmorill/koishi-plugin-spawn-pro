@@ -14,7 +14,7 @@ commands:
       mono: 使用等宽字体输出
       profile: 指定渲染配置
       profile.desktop: 桌面端标准写法
-      profile.common: 两端通用写法
+      profile.compat: 两端兼容写法
       profile.mobile: 手机端专用写法
       kill: 终止进程
     messages:

@@ -15,8 +15,8 @@ interface Run extends Style {
   text: string
 }
 
-/** 渲染配置：desktop 标准写法，common 两端通用，mobile 手机专用。 */
-export const PROFILES = ['desktop', 'common', 'mobile'] as const
+/** 渲染配置：desktop 标准写法，compat 两端兼容，mobile 手机专用。 */
+export const PROFILES = ['desktop', 'compat', 'mobile'] as const
 
 export type Profile = typeof PROFILES[number]
 
@@ -138,7 +138,7 @@ export class AnsiRenderer {
   constructor(options: AnsiOptions = {}) {
     this.screen = options.screen ?? true
     this.mono = options.mono ?? false
-    this.profile = options.profile ?? 'common'
+    this.profile = options.profile ?? 'compat'
   }
 
   feed(source: string): Element[] {

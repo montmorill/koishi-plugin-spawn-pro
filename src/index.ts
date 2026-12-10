@@ -74,7 +74,7 @@ export function apply(ctx: Context, config: Config) {
     .option('mono', '-m')
     .option('profile', '-p <mode:string>', { type: PROFILES })
     .option('profile', '-D, --desktop', { value: 'desktop' })
-    .option('profile', '-C, --common', { value: 'common' })
+    .option('profile', '-C, --compat', { value: 'compat' })
     .option('profile', '-M, --mobile', { value: 'mobile' })
     // 其他
     .option('verbose', '-v')
