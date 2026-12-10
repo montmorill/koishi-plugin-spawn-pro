@@ -23,8 +23,7 @@ commands:
       no-process: 当前会话没有正在运行的进程。
       killed: 已终止进程 {child.pid}。
       kill-failed: 终止进程 {child.pid} 失败。
-      started: |
-        开始执行 {command}：
+      started: 开始执行 {command}：<br/>
       chunk: '{content}'
       finished: |-
         {#if !stream}{output}{/if}{#if !hasOutput}（无输出）{/if}

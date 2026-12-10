@@ -23,8 +23,7 @@ commands:
       no-process: No running process in this session.
       killed: Killed process {child.pid}.
       kill-failed: Failed to kill process {child.pid}.
-      started: |
-        Start executing {command}:
+      started: Start executing {command}:<br/>
       chunk: '{content}'
       finished: |-
         {#if !stream}{output}{/if}{#if !hasOutput}(no output){/if}
