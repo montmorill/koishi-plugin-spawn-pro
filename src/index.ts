@@ -12,37 +12,31 @@ import enUS from './locales/en-US.yml'
 import zhCN from './locales/zh-CN.yml'
 
 export interface Config {
-  // 执行环境
   cwd: string
   shell?: string
   encoding: string
   timeout: number
-  // 输出
-  stream: boolean
-  screen: boolean
-  mono: boolean
-  profile: Profile
-  verbose: boolean
 }
 
 export const Config: Schema<Config> = Schema.object({
-  // 执行环境
   cwd: Schema.string().default(''),
   shell: Schema.string(),
   encoding: Schema.string().default('utf8'),
   timeout: Schema.number().default(Time.minute),
-  // 输出
-  stream: Schema.boolean().default(false),
-  screen: Schema.boolean().default(false),
-  profile: Schema.union(PROFILES.map(mode => Schema.const(mode))).default('desktop'),
-  mono: Schema.boolean().default(false),
-  verbose: Schema.boolean().default(false),
 }).i18n({
   'en-US': enUS._config,
   'zh-CN': zhCN._config,
 })
 
-export interface State extends Config {
+export interface Option {
+  stream?: boolean
+  screen?: boolean
+  mono?: boolean
+  profile?: Profile
+  verbose?: boolean
+}
+
+export interface State extends Config, Option {
   command: string
   output: Element[]
   hasOutput: boolean
@@ -70,19 +64,20 @@ export function apply(ctx: Context, config: Config) {
   const spawns = new Map<string, SpawnRecord[]>()
 
   const command = ctx.command('exec [command:rawtext]', { authority: 4 })
+    // 输出捕获
+    .option('stdout', '-1')
+    .option('stderr', '-2')
     .option('encoding', '--encoding <name:string>')
+    // 渲染方式
     .option('stream', '-s')
-    .option('stream', '-S', { value: false })
     .option('screen', '-n')
-    .option('screen', '-N', { value: false })
+    .option('mono', '-m')
     .option('profile', '-p <mode:string>', { type: PROFILES })
     .option('profile', '-D, --desktop', { value: 'desktop' })
     .option('profile', '-C, --common', { value: 'common' })
     .option('profile', '-M, --mobile', { value: 'mobile' })
-    .option('mono', '-m')
+    // 其他
     .option('verbose', '-v')
-    .option('stdout', '-1')
-    .option('stderr', '-2')
     .option('kill', '-k [pid:natural]')
 
   command.action(async ({ session, options = {} }, command) => {
@@ -137,12 +132,14 @@ export function apply(ctx: Context, config: Config) {
       cwd: path.resolve(ctx.baseDir, config.cwd),
     })
     // 终端模拟需要拿到完整输出，优先于流式输出。
-    const screen = state.screen
+    const screen = state.screen ?? false
+    if (state.stream && screen)
+      await session.send(session.i18n('.conflict'))
     state.stream = state.stream && !screen
 
     let elements = session.i18n('.started', state)
     if (state.stream)
-      elements = [h('stream', ...elements, h('br'), h('br'))]
+      elements = [h('stream', ...elements, h('br'))]
     state.verbose && await session.send(elements)
 
     let lastPromise = Promise.resolve([] as string[])
@@ -166,7 +163,8 @@ export function apply(ctx: Context, config: Config) {
       session,
     }])
 
-    const ansi = new AnsiRenderer({ screen, mono: state.mono, profile: state.profile })
+    // 终端模拟依赖等宽布局，开启 screen 时默认也启用 mono。
+    const ansi = new AnsiRenderer({ screen, mono: state.mono ?? screen, profile: state.profile })
     const decoders = {
       stdout: iconv.getDecoder(state.encoding),
       stderr: iconv.getDecoder(state.encoding),

@@ -3,32 +3,27 @@ _config:
   shell: Shell program used to run commands.
   encoding: Encoding of the output.
   timeout: Maximum run time.
-  stream: Use streaming output.
-  screen: Simulate terminal control sequences such as cursor movement and clearing.
-  mono: Render output in a monospace font.
-  profile: 'Rendering profile: desktop (standard), common, or mobile (phone-specific).'
-  verbose: Output detailed information.
 
 commands:
   exec:
     description: Execute command
     options:
-      stream: Enable stream output
-      stream.false: Disable stream output
       encoding: Specify the encoding method
+      stream: Enable stream output
+      screen: Simulate terminal control sequences
       mono: Render output in a monospace font
-      profile: Rendering profile (desktop / common / mobile)
+      profile: Rendering profile
       profile.desktop: Standard desktop markup
       profile.common: Markup shared by desktop and mobile
       profile.mobile: Mobile-specific markup
-      screen: Simulate terminal control sequences
       kill: Kill a process
     messages:
       expect-input: Please enter the command to run.
+      conflict: stream and screen are conflicting, stream has been ignored.
       no-process: No running process in this session.
       killed: Killed process {child.pid}.
       kill-failed: Failed to kill process {child.pid}.
-      started: |-
+      started: |
         Start executing {command}:
       chunk: '{content}'
       finished: |-

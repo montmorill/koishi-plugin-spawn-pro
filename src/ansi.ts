@@ -138,7 +138,7 @@ export class AnsiRenderer {
   constructor(options: AnsiOptions = {}) {
     this.screen = options.screen ?? true
     this.mono = options.mono ?? false
-    this.profile = options.profile ?? 'desktop'
+    this.profile = options.profile ?? 'common'
   }
 
   feed(source: string): Element[] {
