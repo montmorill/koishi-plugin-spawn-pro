@@ -102,6 +102,9 @@ export function hasVisibleText(fragment: h.Fragment): boolean {
       return !!element.attrs.content?.trim()
     if (element.type === 'br')
       return false
+    // 带背景色的 rich 空格也是可见的色块。
+    if (element.type === 'rich' && element.attrs.bg)
+      return true
     return element.children.some(isVisible)
   })
 }
@@ -120,6 +123,8 @@ export class AnsiRenderer {
   readonly profile: Profile
   /** 是否出现过非 SGR 的布局类控制序列（光标、擦除等）。 */
   advanced = false
+  /** 布局类控制序列的次数，流式快照用来判断程序是否在重绘。 */
+  revisions = 0
 
   private fg?: string
   private bg?: string
@@ -274,7 +279,7 @@ export class AnsiRenderer {
     if (char === '\r') {
       this.flushRun(result)
       this.col = 0
-      this.advanced = true
+      this.touch()
       return
     }
     if (char === '\t') {
@@ -287,7 +292,7 @@ export class AnsiRenderer {
       this.flushRun(result)
       if (this.col > 0)
         this.col--
-      this.advanced = true
+      this.touch()
       return
     }
     const code = char.codePointAt(0)!
@@ -371,7 +376,7 @@ export class AnsiRenderer {
       case 'l':
         if (prefix === '?') {
           if ([1049, 1047, 47].some(mode => params.includes(mode))) {
-            this.advanced = true
+            this.touch()
             if (final === 'h')
               this.enterAltScreen()
             else
@@ -443,7 +448,12 @@ export class AnsiRenderer {
       default:
         return
     }
+    this.touch()
+  }
+
+  private touch() {
     this.advanced = true
+    this.revisions++
   }
 
   private applySgr(params: number[]) {
@@ -563,10 +573,20 @@ export class AnsiRenderer {
   private exitAltScreen() {
     if (!this.alt)
       return
+    // 终端里退出备用屏幕本该回到原来的主屏。但主屏为空时（bot 里没有 shell
+    // 提示符），用户想看的是刚才那一帧，因此保留备用屏幕的内容。
+    if (!this.hasContent(this.alt.lines)) {
+      this.alt = undefined
+      return
+    }
     this.lines = this.alt.lines
     this.row = this.alt.row
     this.col = this.alt.col
     this.alt = undefined
+  }
+
+  private hasContent(lines: Cell[][]) {
+    return lines.some(line => !!line?.some(cell => cell && (cell.char.trim() || cell.bg)))
   }
 
   private eraseLine(mode: number) {

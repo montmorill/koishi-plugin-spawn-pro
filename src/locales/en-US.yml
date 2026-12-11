@@ -19,7 +19,6 @@ commands:
       kill: Kill a process
     messages:
       expect-input: Please enter the command to run.
-      conflict: stream and screen are conflicting, stream has been ignored.
       no-process: No running process in this session.
       killed: Killed process {child.pid}.
       kill-failed: Failed to kill process {child.pid}.

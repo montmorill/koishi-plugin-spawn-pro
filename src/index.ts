@@ -11,6 +11,11 @@ import { AnsiRenderer, hasVisibleText, PROFILES } from './ansi'
 import enUS from './locales/en-US.yml'
 import zhCN from './locales/zh-CN.yml'
 
+// 流式快照（-s -n）的切帧参数：光标定位后的静默、纯输出的静默、最小发送间隔（毫秒）。
+const FRAME_QUIET = 30
+const FRAME_IDLE = 80
+const FRAME_INTERVAL = 200
+
 export interface Config {
   cwd: string
   shell?: string
@@ -33,6 +38,8 @@ export interface Option {
   screen?: boolean
   mono?: boolean
   profile?: Profile
+  /** 临时调试：每条输出行按 desktop / compat / compat 各渲染一次（无 pad / pad / 标尺）。 */
+  profiles?: boolean
   verbose?: boolean
 }
 
@@ -79,6 +86,8 @@ export function apply(ctx: Context, config: Config) {
     // 其他
     .option('verbose', '-v')
     .option('kill', '-k [pid:natural]')
+    // 临时调试：每条输出行分别按 无 pad / pad / 标尺 渲染
+    .option('profiles', '-P')
 
   command.action(async ({ session, options = {} }, command) => {
     if (!session)
@@ -131,16 +140,29 @@ export function apply(ctx: Context, config: Config) {
       hasOutput: false,
       cwd: path.resolve(ctx.baseDir, config.cwd),
     })
-    // 终端模拟需要拿到完整输出，优先于流式输出。
+    // 临时调试：-P 按行重新渲染（无 pad / pad / 标尺），不走正常输出流程。
+    const preview = Boolean(state.profiles)
+    if (preview) {
+      state.stream = false
+      state.verbose = false
+    }
+    // 终端模拟 + 流式（-s -n）时按输出空档切帧，用 replace 原地刷新同一条消息。
     const screen = state.screen ?? false
-    if (state.stream && screen)
-      await session.send(session.i18n('.conflict'))
-    state.stream = state.stream && !screen
+    // QQ 流式消息只在私聊可用；群里 -s -n 会退化成「每帧一条消息」，按非流式处理。
+    const live = state.stream && screen && session.isDirect
+    if (screen && !live)
+      state.stream = false
 
+    // QQ 流式消息只能追加，已经发出去的前缀不能改；所以头部只发一次，
+    // 之后每帧只追加当前屏幕（replace 会报 40111001）。
+    let sentHeader = false
     let elements = session.i18n('.started', state)
     if (state.stream)
       elements = [h('stream', ...elements, h('br'))]
-    state.verbose && await session.send(elements)
+    if (state.verbose) {
+      await session.send(elements)
+      sentHeader = state.stream
+    }
 
     let lastPromise = Promise.resolve([] as string[])
     const sendQueued = (fragment: h.Fragment): Promise<string[]> =>
@@ -165,12 +187,64 @@ export function apply(ctx: Context, config: Config) {
 
     // 终端模拟依赖等宽布局，开启 screen 时默认也启用 mono。
     const ansi = new AnsiRenderer({ screen, mono: state.mono ?? screen, profile: state.profile })
+    let frameTimer: ReturnType<typeof setTimeout> | undefined
+    let lastFrameAt = 0
+    let lastFrame = ''
+    let revisions = 0
+
+    const flushFrame = () => {
+      frameTimer = undefined
+      if (!live)
+        return
+      const screenElements = ansi.render()
+      const serialized = JSON.stringify(screenElements)
+      if (serialized === lastFrame)
+        return
+      // 同一帧刷新太快时往后排，避免把 QQ 打成限流。
+      const wait = FRAME_INTERVAL - (Date.now() - lastFrameAt)
+      if (wait > 0) {
+        frameTimer = setTimeout(flushFrame, wait)
+        return
+      }
+      lastFrame = serialized
+      lastFrameAt = Date.now()
+      const children: h.Fragment[] = []
+      if (!sentHeader) {
+        children.push(...session.i18n('.started', state), h('br'))
+        sentHeader = true
+      }
+      children.push(...screenElements)
+      sendQueued(h('stream', {}, ...children))
+    }
+
+    const scheduleFrame = () => {
+      if (!live)
+        return
+      // 刚出现过光标定位/擦除，说明程序正在重绘，空档可以短一点；纯文本给得宽一些。
+      const quiet = ansi.revisions !== revisions ? FRAME_QUIET : FRAME_IDLE
+      revisions = ansi.revisions
+      if (frameTimer)
+        clearTimeout(frameTimer)
+      frameTimer = setTimeout(flushFrame, quiet)
+    }
+
     const decoders = {
       stdout: iconv.getDecoder(state.encoding),
       stderr: iconv.getDecoder(state.encoding),
     }
+    // -P 需要按行重新渲染，先把原始输出攒起来。
+    const captured: string[] = []
     const receive = (fd: 'stdout' | 'stderr', text: string) => {
-      const content = session.i18n('.chunk', { content: ansi.feed(text), fd })
+      if (preview) {
+        captured.push(text)
+        return
+      }
+      const fed = ansi.feed(text)
+      if (live) {
+        scheduleFrame()
+        return
+      }
+      const content = session.i18n('.chunk', { content: fed, fd })
       if (!content.length)
         return
       state.output.push(...content)
@@ -179,7 +253,7 @@ export function apply(ctx: Context, config: Config) {
     // 流式帧各自独立渲染，必须按整行发送，否则一行会被拆进两个消息。
     const buffers = { stdout: '', stderr: '' }
     const push = (fd: 'stdout' | 'stderr', text: string) => {
-      if (!state.stream) {
+      if (!state.stream || live) {
         receive(fd, text)
         return
       }
@@ -209,6 +283,39 @@ export function apply(ctx: Context, config: Config) {
         state.code = code
         state.signal = signal
         state.timeUsed = Date.now() - start
+        // -P：每一行依次用 desktop（无 pad）、compat（pad）、compat（标尺）渲染。
+        if (preview) {
+          const order: Profile[] = ['desktop', 'compat', 'compat']
+          const sections: Element[] = []
+          const lines = captured.join('').split(/\r?\n/)
+          lines.forEach((line, index) => {
+            if (index)
+              sections.push(h.text('\n'))
+            const renderer = new AnsiRenderer({ screen: false, mono: true, profile: order[index % order.length] })
+            sections.push(...renderer.feed(line))
+          })
+          return resolve(sections)
+        }
+        if (live) {
+          if (frameTimer)
+            clearTimeout(frameTimer)
+          frameTimer = undefined
+          // 最终画面还没追加过就补上，再发收尾帧。
+          state.output = ansi.render()
+          state.hasOutput = hasVisibleText(state.output)
+          const children: h.Fragment[] = []
+          if (!sentHeader) {
+            children.push(...session.i18n('.started', state), h('br'))
+            sentHeader = true
+          }
+          if (JSON.stringify(state.output) !== lastFrame)
+            children.push(...state.output, h('br'))
+          const footer = session.i18n('.finished', state)
+          if (footer.length)
+            children.push(...footer)
+          return sendQueued(h('stream', { done: true }, ...children))
+            .then(() => resolve(undefined))
+        }
         // 有光标移动、擦除等序列时，增量输出已经不可靠，用最终屏幕代替。
         if (ansi.screen && ansi.advanced)
           state.output = ansi.render()

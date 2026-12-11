@@ -19,7 +19,6 @@ commands:
       kill: 终止进程
     messages:
       expect-input: 请输入要运行的命令。
-      conflict: stream 与 screen 冲突，已忽略 stream 选项。
       no-process: 当前会话没有正在运行的进程。
       killed: 已终止进程 {child.pid}。
       kill-failed: 终止进程 {child.pid} 失败。
