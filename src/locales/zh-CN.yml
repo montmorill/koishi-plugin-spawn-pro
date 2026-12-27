@@ -3,26 +3,35 @@ _config:
   shell: 运行命令的程序。
   encoding: 输出内容编码。
   timeout: 最长运行时间。
-  stream: 使用流式输出。
-  verbose: 输出详细信息。
+  frameQuiet: 流式快照：光标定位/擦除后的静默等待（毫秒）。
+  frameIdle: 流式快照：纯文本输出后的静默等待（毫秒）。
+  frameInterval: 流式快照：两帧之间的最小发送间隔（毫秒）。
+  tabSize: 制表符宽度（列）。
+  maxLines: 屏幕缓冲最多保留的行数，超出后滚动丢弃最旧的行。
+  maxColumns: 屏幕模式每行最多记录的列数。
 
 commands:
   exec:
     description: 执行命令
     options:
-      stream: 启用流式输出
       encoding: 指定编码方式
+      stream: 启用流式输出
+      screen: 模拟终端控制序列
+      mono: 使用等宽字体输出
+      profile: 指定渲染配置
+      profile.desktop: 桌面端标准写法
+      profile.compat: 两端兼容写法
+      profile.mobile: 手机端专用写法
       kill: 终止进程
     messages:
       expect-input: 请输入要运行的命令。
       no-process: 当前会话没有正在运行的进程。
       killed: 已终止进程 {child.pid}。
       kill-failed: 终止进程 {child.pid} 失败。
-      started: |-
-        开始执行 {command}：
-      chunk: "{content}"
+      started: 开始执行 {command}：<br/>
+      chunk: '{content}'
       finished: |-
-        {#if !stream}{output}{/if}{#if !output.trim()}（无输出）{/if}
+        {#if !stream}{output}{/if}{#if !hasOutput}（无输出）{/if}
         {#if verbose}执行结束，耗时 {timeUsed/1000} 秒，返回值 {code}。{/if}
     list:
       description: 列出正在运行的命令

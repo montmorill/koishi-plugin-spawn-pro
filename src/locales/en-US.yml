@@ -3,26 +3,35 @@ _config:
   shell: Shell program used to run commands.
   encoding: Encoding of the output.
   timeout: Maximum run time.
-  stream: Use streaming output.
-  verbose: Output detailed information.
+  frameQuiet: 'Stream snapshots: quiet wait after cursor positioning/erasing (ms).'
+  frameIdle: 'Stream snapshots: quiet wait after plain text output (ms).'
+  frameInterval: 'Stream snapshots: minimum send interval between frames (ms).'
+  tabSize: Tab width in columns.
+  maxLines: Maximum number of screen buffer lines; oldest lines are scrolled out beyond this.
+  maxColumns: Maximum columns recorded per line in screen mode.
 
 commands:
   exec:
     description: Execute command
     options:
-      stream: Enable stream output
       encoding: Specify the encoding method
+      stream: Enable stream output
+      screen: Simulate terminal control sequences
+      mono: Render output in a monospace font
+      profile: Rendering profile
+      profile.desktop: Standard desktop markup
+      profile.compat: Markup compatible with desktop and mobile
+      profile.mobile: Mobile-specific markup
       kill: Kill a process
     messages:
       expect-input: Please enter the command to run.
       no-process: No running process in this session.
       killed: Killed process {child.pid}.
       kill-failed: Failed to kill process {child.pid}.
-      started: |-
-        Start executing {command}:
-      chunk: "{content}"
+      started: Start executing {command}:<br/>
+      chunk: '{content}'
       finished: |-
-        {#if !stream}{output}{/if}{#if !output.trim()}(no output){/if}
+        {#if !stream}{output}{/if}{#if !hasOutput}(no output){/if}
         {#if verbose}Process exited after {timeUsed} seconds with return value {code}.{/if}
     list:
       description: List running commands
