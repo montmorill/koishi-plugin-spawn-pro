@@ -7,7 +7,7 @@ import path from 'node:path'
 import process from 'node:process'
 import iconv from 'iconv-lite'
 import { h, Schema, Time } from 'koishi'
-import { AnsiRenderer, hasVisibleText, PROFILES } from './ansi'
+import { AnsiRenderer, hasVisibleText, MAX_COLUMNS, MAX_LINES, PROFILES, TAB_SIZE } from './ansi'
 import enUS from './locales/en-US.yml'
 import zhCN from './locales/zh-CN.yml'
 
@@ -21,6 +21,18 @@ export interface Config {
   shell?: string
   encoding: string
   timeout: number
+  /** 流式快照：光标定位/擦除后的静默等待（毫秒）。 */
+  frameQuiet: number
+  /** 流式快照：纯文本输出后的静默等待（毫秒）。 */
+  frameIdle: number
+  /** 流式快照：两帧之间的最小发送间隔（毫秒）。 */
+  frameInterval: number
+  /** 制表符宽度（列）。 */
+  tabSize: number
+  /** 屏幕缓冲最多保留的行数，超出后滚动丢弃最旧的行。 */
+  maxLines: number
+  /** 屏幕模式每行最多记录的列数。 */
+  maxColumns: number
 }
 
 export const Config: Schema<Config> = Schema.object({
@@ -28,6 +40,12 @@ export const Config: Schema<Config> = Schema.object({
   shell: Schema.string(),
   encoding: Schema.string().default('utf8'),
   timeout: Schema.number().default(Time.minute),
+  frameQuiet: Schema.number().min(0).default(FRAME_QUIET),
+  frameIdle: Schema.number().min(0).default(FRAME_IDLE),
+  frameInterval: Schema.number().min(0).default(FRAME_INTERVAL),
+  tabSize: Schema.number().min(1).max(64).step(1).default(TAB_SIZE),
+  maxLines: Schema.number().min(1).step(1).default(MAX_LINES),
+  maxColumns: Schema.number().min(1).step(1).default(MAX_COLUMNS),
 }).i18n({
   'en-US': enUS._config,
   'zh-CN': zhCN._config,
@@ -186,7 +204,14 @@ export function apply(ctx: Context, config: Config) {
     }])
 
     // 终端模拟依赖等宽布局，开启 screen 时默认也启用 mono。
-    const ansi = new AnsiRenderer({ screen, mono: state.mono ?? screen, profile: state.profile })
+    const ansi = new AnsiRenderer({
+      screen,
+      mono: state.mono ?? screen,
+      profile: state.profile,
+      tabSize: state.tabSize,
+      maxLines: state.maxLines,
+      maxColumns: state.maxColumns,
+    })
     let frameTimer: ReturnType<typeof setTimeout> | undefined
     let lastFrameAt = 0
     let lastFrame = ''
@@ -201,7 +226,7 @@ export function apply(ctx: Context, config: Config) {
       if (serialized === lastFrame)
         return
       // 同一帧刷新太快时往后排，避免把 QQ 打成限流。
-      const wait = FRAME_INTERVAL - (Date.now() - lastFrameAt)
+      const wait = state.frameInterval - (Date.now() - lastFrameAt)
       if (wait > 0) {
         frameTimer = setTimeout(flushFrame, wait)
         return
@@ -221,7 +246,7 @@ export function apply(ctx: Context, config: Config) {
       if (!live)
         return
       // 刚出现过光标定位/擦除，说明程序正在重绘，空档可以短一点；纯文本给得宽一些。
-      const quiet = ansi.revisions !== revisions ? FRAME_QUIET : FRAME_IDLE
+      const quiet = ansi.revisions !== revisions ? state.frameQuiet : state.frameIdle
       revisions = ansi.revisions
       if (frameTimer)
         clearTimeout(frameTimer)
@@ -291,7 +316,7 @@ export function apply(ctx: Context, config: Config) {
           lines.forEach((line, index) => {
             if (index)
               sections.push(h.text('\n'))
-            const renderer = new AnsiRenderer({ screen: false, mono: true, profile: order[index % order.length] })
+            const renderer = new AnsiRenderer({ screen: false, mono: true, profile: order[index % order.length], tabSize: state.tabSize })
             sections.push(...renderer.feed(line))
           })
           return resolve(sections)

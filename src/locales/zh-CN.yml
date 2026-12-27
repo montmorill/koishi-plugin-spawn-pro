@@ -3,6 +3,12 @@ _config:
   shell: 运行命令的程序。
   encoding: 输出内容编码。
   timeout: 最长运行时间。
+  frameQuiet: 流式快照：光标定位/擦除后的静默等待（毫秒）。
+  frameIdle: 流式快照：纯文本输出后的静默等待（毫秒）。
+  frameInterval: 流式快照：两帧之间的最小发送间隔（毫秒）。
+  tabSize: 制表符宽度（列）。
+  maxLines: 屏幕缓冲最多保留的行数，超出后滚动丢弃最旧的行。
+  maxColumns: 屏幕模式每行最多记录的列数。
 
 commands:
   exec:

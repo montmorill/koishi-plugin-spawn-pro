@@ -3,6 +3,12 @@ _config:
   shell: Shell program used to run commands.
   encoding: Encoding of the output.
   timeout: Maximum run time.
+  frameQuiet: 'Stream snapshots: quiet wait after cursor positioning/erasing (ms).'
+  frameIdle: 'Stream snapshots: quiet wait after plain text output (ms).'
+  frameInterval: 'Stream snapshots: minimum send interval between frames (ms).'
+  tabSize: Tab width in columns.
+  maxLines: Maximum number of screen buffer lines; oldest lines are scrolled out beyond this.
+  maxColumns: Maximum columns recorded per line in screen mode.
 
 commands:
   exec:

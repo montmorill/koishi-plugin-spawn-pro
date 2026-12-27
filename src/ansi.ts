@@ -27,13 +27,19 @@ export interface AnsiOptions {
   profile?: Profile
   /** 把所有文本包进 <rich mono>，由适配器用等宽字体渲染。 */
   mono?: boolean
+  /** 制表符宽度（列）。 */
+  tabSize?: number
+  /** 屏幕缓冲最多保留的行数，超出后滚动丢弃最旧的行。 */
+  maxLines?: number
+  /** 屏幕模式每行最多记录的列数。 */
+  maxColumns?: number
 }
 
 type ParserState = 'ground' | 'escape' | 'designator' | 'csi' | 'osc' | 'osc-escape' | 'dcs' | 'dcs-escape'
 
-const TAB_SIZE = 8
-const MAX_LINES = 2000
-const MAX_COLUMNS = 4000
+export const TAB_SIZE = 8
+export const MAX_LINES = 2000
+export const MAX_COLUMNS = 4000
 
 // 基础 16 色，取自 xterm 默认配色。
 const PALETTE = [
@@ -121,6 +127,9 @@ export class AnsiRenderer {
   readonly screen: boolean
   readonly mono: boolean
   readonly profile: Profile
+  readonly tabSize: number
+  readonly maxLines: number
+  readonly maxColumns: number
   /** 是否出现过非 SGR 的布局类控制序列（光标、擦除等）。 */
   advanced = false
   /** 布局类控制序列的次数，流式快照用来判断程序是否在重绘。 */
@@ -144,6 +153,9 @@ export class AnsiRenderer {
     this.screen = options.screen ?? true
     this.mono = options.mono ?? false
     this.profile = options.profile ?? 'compat'
+    this.tabSize = Math.max(1, Math.floor(options.tabSize ?? TAB_SIZE))
+    this.maxLines = Math.max(1, Math.floor(options.maxLines ?? MAX_LINES))
+    this.maxColumns = Math.max(1, Math.floor(options.maxColumns ?? MAX_COLUMNS))
   }
 
   feed(source: string): Element[] {
@@ -283,7 +295,7 @@ export class AnsiRenderer {
       return
     }
     if (char === '\t') {
-      const length = TAB_SIZE - (this.col % TAB_SIZE)
+      const length = this.tabSize - (this.col % this.tabSize)
       for (let index = 0; index < length; index++)
         this.write(' ', result)
       return
@@ -305,7 +317,7 @@ export class AnsiRenderer {
     const style = this.style()
     this.appendRun(char, result, style)
     const width = charWidth(char.codePointAt(0)!)
-    if (this.screen && this.col < MAX_COLUMNS) {
+    if (this.screen && this.col < this.maxColumns) {
       const line = this.lines[this.row] ??= []
       while (line.length < this.col) line.push({ char: ' ' })
       line[this.col] = { char, ...style }
@@ -517,7 +529,7 @@ export class AnsiRenderer {
       this.row++
       return
     }
-    if (this.row + 1 >= MAX_LINES) {
+    if (this.row + 1 >= this.maxLines) {
       this.lines.shift()
       this.lines.push([])
       return
@@ -527,13 +539,13 @@ export class AnsiRenderer {
   }
 
   private setRow(row: number) {
-    this.row = Math.max(0, Math.min(row, MAX_LINES - 1))
+    this.row = Math.max(0, Math.min(row, this.maxLines - 1))
     if (this.screen)
       this.ensureLine()
   }
 
   private setCol(col: number) {
-    this.col = Math.max(0, Math.min(col, MAX_COLUMNS))
+    this.col = Math.max(0, Math.min(col, this.maxColumns))
   }
 
   private moveCol(count: number, result: Element[]) {
@@ -628,7 +640,7 @@ export class AnsiRenderer {
     if (!this.screen)
       return
     this.lines.splice(this.row, 0, ...Array.from({ length: count }, () => [] as Cell[]))
-    this.lines.length = Math.min(this.lines.length, MAX_LINES)
+    this.lines.length = Math.min(this.lines.length, this.maxLines)
   }
 
   private deleteLines(count: number) {
