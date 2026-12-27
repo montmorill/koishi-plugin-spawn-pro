@@ -20,7 +20,13 @@
     "lib"
   ],
   "peerDependencies": {
-    "koishi": "^4.18.7"
+    "koishi": "^4.18.7",
+    "koishi-plugin-rich": "^1.0.0"
+  },
+  "peerDependenciesMeta": {
+    "koishi-plugin-rich": {
+      "optional": true
+    }
   },
   "dependencies": {
     "iconv-lite": "^0.7.3"
